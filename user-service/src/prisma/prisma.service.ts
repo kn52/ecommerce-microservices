@@ -19,5 +19,6 @@ export class PrismaService
 
   async onModuleDestroy() {
     await this.$disconnect();
+    console.log('MySQL disconnected successfully');
   }
 }
