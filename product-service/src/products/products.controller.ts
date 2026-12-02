@@ -13,6 +13,7 @@ import {
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { StockDto } from './dto/stock.dto';
 
 @Controller('products')
 export class ProductsController {
@@ -44,5 +45,22 @@ export class ProductsController {
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.remove(id);
+  }
+
+
+  @Post(':id/reserve')
+  reserveStock(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StockDto,
+  ) {
+    return this.productsService.reserveStock(id, dto);
+  }
+
+  @Post(':id/release')
+  releaseStock(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StockDto,
+  ) {
+    return this.productsService.releaseStock(id, dto);
   }
 }

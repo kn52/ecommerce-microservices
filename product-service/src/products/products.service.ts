@@ -2,11 +2,13 @@
 import {
   Injectable,
   NotFoundException,
+  ConflictException,
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { StockDto } from './dto/stock.dto';
 
 @Injectable()
 export class ProductsService {
@@ -70,5 +72,55 @@ export class ProductsService {
       message: 'Product deleted successfully',
       id,
     };
+  }
+
+
+  // RESERVE STOCK
+  async reserveStock(id: number, dto: StockDto) {
+    const result = await this.prisma.product.updateMany({
+      where: {
+        id,
+        stock: {
+          gte: dto.quantity,
+        },
+      },
+      data: {
+        stock: {
+          decrement: dto.quantity,
+        },
+      },
+    });
+
+    if (result.count === 0) {
+      const product = await this.prisma.product.findUnique({
+        where: { id },
+      });
+
+      if (!product) {
+        throw new NotFoundException('Product not found');
+      }
+
+      throw new ConflictException('Insufficient stock');
+    }
+
+    return this.findOne(id);
+  }
+
+  // RELEASE STOCK
+  async releaseStock(id: number, dto: StockDto) {
+    const result = await this.prisma.product.updateMany({
+      where: { id },
+      data: {
+        stock: {
+          increment: dto.quantity,
+        },
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Product not found');
+    }
+
+    return this.findOne(id);
   }
 }
