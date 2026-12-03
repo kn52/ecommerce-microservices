@@ -96,6 +96,7 @@ export class PaymentsService {
             userId: payment.userId,
             amount: payment.amount.toString(),
             status: payment.status,
+            createdAt: payment.createdAt,
         });
 
         console.log('RabbitMQ event publishing completed');
