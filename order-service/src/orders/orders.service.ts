@@ -15,6 +15,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { AxiosError } from 'axios';
 import { UpdateOrderDto } from './dto/update-order.dto';
+import { OrderStatus } from '@prisma/client';
+import { OrderStatusEnum } from './dto/update-order-status.dto';
 
 @Injectable()
 export class OrdersService {
@@ -329,6 +331,97 @@ export class OrdersService {
     // Delete order
     return this.prisma.order.delete({
       where: { id: order.id },
+    });
+  }
+
+  // CANCEL PENDING ORDER
+  async cancel(userId: number, id: number) {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id,
+        userId,
+        status: 'PENDING',
+      },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Pending order not found');
+    }
+
+    // Atomically claim the cancellation to prevent duplicate stock releases.
+    const result = await this.prisma.order.updateMany({
+      where: {
+        id,
+        userId,
+        status: 'PENDING',
+      },
+      data: {
+        status: 'CANCELLED',
+      },
+    });
+
+    if (result.count === 0) {
+      throw new ConflictException('Order is already cancelled or cannot be cancelled');
+    }
+
+    // Release reserved stock.
+    try {
+      await firstValueFrom(
+        this.httpService.post(
+          `${process.env.PRODUCT_SERVICE_URL}/products/${order.productId}/release`,
+          { quantity: order.quantity },
+        ),
+      );
+    } catch {
+      // Restore pending status if stock release fails.
+      await this.prisma.order.updateMany({
+        where: {
+          id,
+          userId,
+          status: 'CANCELLED',
+        },
+        data: {
+          status: 'PENDING',
+        },
+      });
+
+      throw new ServiceUnavailableException(
+        'Could not release product stock. Cancellation failed.',
+      );
+    }
+
+    return this.prisma.order.findUnique({
+      where: { id },
+    });
+  }
+
+  async updateStatus(id: number, status:  OrderStatusEnum) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const allowedTransitions: Record<string, string[]> = {
+      PENDING: ['CONFIRMED', 'CANCELLED', 'FAILED'],
+      CONFIRMED: ['SHIPPED', 'CANCELLED'],
+      SHIPPED: ['DELIVERED'],
+      DELIVERED: [],
+      CANCELLED: [],
+      FAILED: [],
+    };
+
+    if (!allowedTransitions[order.status]?.includes(status)) {
+      throw new ConflictException(
+        `Cannot change order status from ${order.status} to ${status}`,
+      );
+    }
+
+    return this.prisma.order.update({
+      where: { id },
+      data: { status: status as OrderStatus },
     });
   }
 }
