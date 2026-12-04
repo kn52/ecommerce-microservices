@@ -1,10 +1,21 @@
+
+Agentic AI
+++++++++++
+Create AI chat interface in React.
+Create AI Agent microservice in NestJS.
+Integrate an LLM.
+Give the agent product-search tools.
+Add product recommendation capability.
+Add order-tracking tools.
+Add secure order-action tools with user confirmation.
+
 React + TypeScript Frontend
           |
        API Gateway
           |
      AI Agent Service
           |
-    Agent Orchestrator
+    Agent Orchestrator (MCP)
           |
     +-----+-------+
     |     |       |

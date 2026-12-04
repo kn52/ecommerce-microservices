@@ -14,6 +14,7 @@ async function bootstrap() {
     { path: '/products', target: config.get<string>('PRODUCT_SERVICE_URL') },
     { path: '/orders', target: config.get<string>('ORDER_SERVICE_URL') },
     { path: '/payments', target: config.get<string>('PAYMENT_SERVICE_URL') },
+    { path: '/ai', target: config.get<string>('AI_AGENT_URL') },
   ];
 
   // Allow React frontend
@@ -33,10 +34,19 @@ async function bootstrap() {
 
     expressApp.use(
       route.path,
+      
       createProxyMiddleware({
         target: route.target,
         changeOrigin: true,
-        pathRewrite: (path) => `${route.path}${path}`,
+        pathRewrite: (path) => {
+          console.log(route.target)
+          console.log(route.path)
+          if (route.path === '/ai') {
+            return `/api${path}`;
+          }
+
+          return path;
+        },
       }),
     );
   }

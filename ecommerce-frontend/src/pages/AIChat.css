@@ -108,10 +108,13 @@
   background: white;
   border-radius: 20px;
   cursor: pointer;
+  color: #64748b;
 }
 
 .ai-suggestions button:hover {
   background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #2563eb;
 }
 
 .ai-chat-input {

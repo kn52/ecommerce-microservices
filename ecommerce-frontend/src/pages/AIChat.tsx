@@ -1,11 +1,18 @@
 
 import { useState } from 'react';
+import api from '../api/axios';
 import './AIChat.css';
 
 interface Message {
   id: number;
   role: 'user' | 'assistant';
   content: string;
+}
+
+interface ChatResponse {
+  success: boolean;
+  userMessage: string;
+  reply: string;
 }
 
 const suggestions = [
@@ -17,6 +24,8 @@ const suggestions = [
 
 export default function AIChat() {
   const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
@@ -26,10 +35,10 @@ export default function AIChat() {
     },
   ]);
 
-  const handleSend = () => {
-    const question = input.trim();
+  const handleSend = async (text?: string) => {
+    const question = (text ?? input).trim();
 
-    if (!question) return;
+    if (!question || loading) return;
 
     const userMessage: Message = {
       id: Date.now(),
@@ -39,19 +48,40 @@ export default function AIChat() {
 
     setMessages((previous) => [...previous, userMessage]);
     setInput('');
+    setLoading(true);
 
-    // Temporary response until we connect the AI backend.
-    setTimeout(() => {
+    try {
+      const response = await api.post<ChatResponse>(
+        '/ai/agent/chat',
+        { message: question },
+      );
+
       setMessages((previous) => [
         ...previous,
         {
           id: Date.now() + 1,
           role: 'assistant',
-          content:
-            'Thanks for your question! I am currently being connected to the AI Agent service. Soon I will be able to help you with this request.',
+          content: response.data.reply,
         },
       ]);
-    }, 500);
+    } catch (error: any) {
+      console.error('AI Chat Error:', error);
+
+      const errorMessage =
+        error.response?.data?.message ||
+        'Unable to connect to ShopMate AI. Please try again.';
+
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: errorMessage,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -81,6 +111,15 @@ export default function AIChat() {
               </div>
             </div>
           ))}
+
+          {loading && (
+            <div className="ai-message assistant">
+              <div className="ai-message-avatar">AI</div>
+              <div className="ai-message-content">
+                ShopMate is thinking...
+              </div>
+            </div>
+          )}
         </main>
 
         <div className="ai-suggestions">
@@ -90,7 +129,8 @@ export default function AIChat() {
             <button
               key={suggestion}
               type="button"
-              onClick={() => setInput(suggestion)}
+              disabled={loading}
+              onClick={() => handleSend(suggestion)}
             >
               {suggestion}
             </button>
@@ -108,10 +148,14 @@ export default function AIChat() {
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder="Ask me anything about shopping..."
+            disabled={loading}
           />
 
-          <button type="submit" disabled={!input.trim()}>
-            Send
+          <button
+            type="submit"
+            disabled={!input.trim() || loading}
+          >
+            {loading ? 'Sending...' : 'Send'}
           </button>
         </form>
       </div>
