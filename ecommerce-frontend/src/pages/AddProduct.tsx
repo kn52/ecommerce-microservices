@@ -1,6 +1,6 @@
 
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 
 export default function AddProduct() {
@@ -70,6 +70,7 @@ export default function AddProduct() {
     <div className="add-product-container">
       <h2>Add New Product</h2>
       <p>Create a new product for your store.</p>
+      <Link to="/ai-chat">AI Assistant</Link>
 
       {error && <div className="form-error">{error}</div>}
 

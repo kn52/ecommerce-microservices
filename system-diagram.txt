@@ -1,0 +1,18 @@
+React + TypeScript Frontend
+          |
+       API Gateway
+          |
+     AI Agent Service
+          |
+    Agent Orchestrator
+          |
+    +-----+-------+
+    |     |       |
+ Product Order  Payment
+ Agent   Agent  Agent
+    |     |       |
+    +-----+-------+
+          |
+      RabbitMQ
+          |
+    Notification Service

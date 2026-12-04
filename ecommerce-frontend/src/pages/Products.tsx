@@ -164,6 +164,7 @@ export default function Products() {
         <h2>Products</h2>
 
         <div style={{ display: 'flex', gap: '15px' }}>
+          <Link to="/ai-chat">AI Assistant</Link>
           <Link to="/products/add">
             + Add Product
           </Link>

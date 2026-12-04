@@ -37,7 +37,7 @@ export default function Register() {
   return (
     <div>
       <h1>Create Account</h1>
-
+<Link to="/ai-chat">AI Assistant</Link>
       <form onSubmit={handleSubmit}>
         <input
           placeholder="Full Name"

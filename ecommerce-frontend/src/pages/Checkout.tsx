@@ -66,6 +66,7 @@ export default function Checkout() {
   return (
     <main style={{ padding: '30px' }}>
       <h1>Checkout</h1>
+      <Link to="/ai-chat">AI Assistant</Link>
 
       {items.map((item) => (
         <div key={item.id}>

@@ -175,6 +175,7 @@ export default function Orders() {
         <div>
           <h2>My Orders</h2>
           <p>Track and manage your purchases.</p>
+          <Link to="/ai-chat">AI Assistant</Link>
         </div>
 
         <div style={{ display: 'flex', gap: '10px' }}>

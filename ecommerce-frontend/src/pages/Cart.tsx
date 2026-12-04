@@ -16,6 +16,7 @@ export default function Cart() {
   return (
     <div style={{ padding: '30px', color: '#222' }}>
       <h1>Shopping Cart</h1>
+      <Link to="/ai-chat">AI Assistant</Link>
 
       <Link to="/products">Continue Shopping</Link>
 

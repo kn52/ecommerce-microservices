@@ -45,7 +45,7 @@ export default function Login() {
   return (
     <div>
       <h1>Login</h1>
-
+<Link to="/ai-chat">AI Assistant</Link>
       <form onSubmit={handleSubmit}>
         <input
           type="email"

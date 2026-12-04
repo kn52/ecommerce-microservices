@@ -8,6 +8,7 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import AddProduct from './pages/AddProduct';
+import AIChat from './pages/AIChat';
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/orders" element={<Orders />} />
           <Route path="/products/add" element={<AddProduct />} />
+          <Route path="/ai-chat" element={<AIChat />} />
         </Routes>
       </BrowserRouter>
     </CartProvider>
