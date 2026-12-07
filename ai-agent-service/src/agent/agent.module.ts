@@ -1,17 +1,9 @@
-
 import { Module } from '@nestjs/common';
-import { HttpModule } from '@nestjs/axios';
-
 import { AgentController } from './agent.controller';
-import { AgentService } from './agent.service';
-import { McpClientService } from './mcp-client.service';
+import { AgentServicesModule } from './services/service.module';
 
 @Module({
-  imports: [HttpModule],
+  imports: [AgentServicesModule],
   controllers: [AgentController],
-  providers: [
-    AgentService,
-    McpClientService,
-  ],
 })
 export class AgentModule {}

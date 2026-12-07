@@ -1,365 +1,47 @@
 
 import {
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+
 import { ConfigService } from '@nestjs/config';
-import { HttpService } from '@nestjs/axios';
-import { 
+
+import {
   GoogleGenAI,
   FunctionDeclaration,
   Type,
+  Content,
 } from '@google/genai';
-import { firstValueFrom } from 'rxjs';
-import { McpClientService } from './mcp-client.service';
 
+import { ProductMcpService } from './mcp/product-mcp-client.service';
+import { OrderMcpService } from './mcp/order-mcp-client.service';
 
-interface Product {
-  id: number;
-  name: string;
-  description: string | null;
-  price: number | string;
-  stock: number;
-}
+import { ProductAgentService } from './services/product-agent.service';
+import { OrderAgentService } from './services/order-agent.service';
 
 @Injectable()
 export class AgentService {
+  private readonly logger = new Logger(AgentService.name);
+
   constructor(
     private readonly configService: ConfigService,
-    private readonly httpService: HttpService,
-     private readonly mcpClientService: McpClientService,
+    private readonly productMcpService: ProductMcpService,
+    private readonly orderMcpService: OrderMcpService,
+    private readonly productAgentService: ProductAgentService,
+    private readonly orderAgentService: OrderAgentService,
   ) {}
 
-  
-  private async searchProducts(
-    params: Record<string, string | number | boolean> = {},
-  ): Promise<Product[]> {
-    const gatewayUrl = this.configService.get<string>('API_GATEWAY_URL');
-
-    if (!gatewayUrl) {
-      throw new ServiceUnavailableException(
-        'API Gateway URL is not configured.',
-      );
-    }
-
-    try {
-      const response = await firstValueFrom(
-        this.httpService.get(
-          `${gatewayUrl}/products/search`,
-          { params },
-        ),
-      );
-
-      return response.data.data;
-    } catch (error: any) {
-      console.error('Product Search Error:', {
-        message: error?.message,
-        status: error?.response?.status,
-      });
-
-      throw new ServiceUnavailableException(
-        'Unable to search products.',
-      );
-    }
-  }
-
-  private async getCustomerOrders(token: string) {
-    const gatewayUrl =
-      this.configService.get<string>('API_GATEWAY_URL');
-
-    if (!gatewayUrl) {
-      throw new ServiceUnavailableException(
-        'API Gateway URL is not configured.',
-      );
-    }
-
-    try {
-      const response = await firstValueFrom(
-        this.httpService.get(`${gatewayUrl}/orders`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }),
-      );
-
-      return response.data;
-    } catch (error: any) {
-      console.error('Order Tracking Error:', {
-        message: error?.message,
-        status: error?.response?.status,
-      });
-
-      if (error?.response?.status === 401) {
-        throw new ServiceUnavailableException(
-          'Customer authentication failed.',
-        );
-      }
-
-      throw new ServiceUnavailableException(
-        'Unable to retrieve customer orders.',
-      );
-    }
-  }
-
-  
-  async chat(message: string, token: string) {
-    const apiKey =
-      this.configService.get<string>('GEMINI_API_KEY');
-
-    const model =
-      this.configService.get<string>('GEMINI_MODEL');
-
-    if (!apiKey || !model) {
-      throw new ServiceUnavailableException(
-        'Gemini API key or model is not configured.',
-      );
-    }
-
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-
-      // Discover tools from connected MCP servers
-      const mcpTools = await this.mcpClientService.listTools();
-
-      const mcpFunctionDeclarations: FunctionDeclaration[] =
-        mcpTools.tools.map((tool) => ({
-          name: tool.name,
-          description: tool.description ?? '',
-          parametersJsonSchema: tool.inputSchema,
-        }));
-
-      console.log(
-        'MCP Tools discovered:',
-        mcpTools.tools.map((tool) => tool.name),
-      );
-
-      const systemInstruction =
-        'You are ShopMate AI, a helpful e-commerce shopping assistant. ' +
-        'Use search_products when users ask to find, search, or list products. ' +
-        'Use recommend_products when users ask for product recommendations. ' +
-        'Use get_my_orders when users ask to track an order, check order status, or view their recent orders. ' +
-        'For order tracking, use only the authenticated customer order data returned by the tool. ' +
-        'Never invent order IDs, order statuses, dates, or amounts. ' +
-        'Never claim access to another customer’s orders. ' +
-        'Use actual tool results only. ' +
-        'Do not perform order cancellations, updates, or other order actions.';
-
-      // 1. Send user question and tool declaration to Gemini.
-      const response = await ai.models.generateContent({
-        model,
-        contents: message,
-        config: {
-          systemInstruction,
-          tools: [
-            {
-              functionDeclarations: [
-                ...mcpFunctionDeclarations,
-                // this.searchProductsTool,
-                this.recommendProductsTool,
-                this.getMyOrdersTool,
-              ],
-            },
-          ],
-        },
-      });
-
-      const functionCalls = response.functionCalls;
-
-      // 2. If Gemini does not request a tool, return its answer.
-      if (!functionCalls || functionCalls.length === 0) {
-        return {
-          success: true,
-          userMessage: message,
-          reply:
-            response.text?.trim() ||
-            'Sorry, I could not generate a response.',
-        };
-      }
-
-      // 3. Execute Gemini's requested function.
-      const functionResponseParts = await Promise.all(
-         functionCalls.map(async (call) => {
-          // Order tracking
-          if (call.name === 'get_my_orders') {
-            const args = (call.args ?? {}) as {
-              orderId?: number;
-            };
-
-            const orders = await this.getCustomerOrders(token);
-
-            let customerOrders = orders;
-
-            if (args.orderId !== undefined) {
-              const orderId = Number(args.orderId);
-
-              if (!Number.isInteger(orderId) || orderId <= 0) {
-                return {
-                  functionResponse: {
-                    name: 'get_my_orders',
-                    response: {
-                      error: 'Invalid order ID.',
-                    },
-                  },
-                };
-              }
-
-              customerOrders = orders.filter(
-                (order: { id: number }) => order.id === orderId,
-              );
-            }
-
-            return {
-              functionResponse: {
-                name: 'get_my_orders',
-                response: {
-                  orders: customerOrders.slice(0, 10),
-                  message:
-                    customerOrders.length === 0
-                      ? 'No matching orders found for this customer.'
-                      : 'Customer orders retrieved successfully.',
-                },
-              },
-            };
-          }
-
-          // Product search and recommendations
-          if (
-            call.name !== 'search_products' &&
-            call.name !== 'recommend_products'
-          ) {
-            return {
-              functionResponse: {
-                name: call.name ?? 'unknown',
-                response: { error: 'Unsupported function.' },
-              },
-            };
-          }
-
-          const args = (call.args ?? {}) as Record<
-            string,
-            string | number | boolean
-          >;
-
-          const allowedArgs = [
-            'search',
-            'minPrice',
-            'maxPrice',
-            'inStock',
-            'page',
-            'limit',
-          ];
-
-          const filters = Object.fromEntries(
-            Object.entries(args).filter(([key]) =>
-              allowedArgs.includes(key),
-            ),
-          ) as Record<string, string | number | boolean>;
-
-          if (call.name === 'recommend_products') {
-            filters.page = 1;
-            filters.limit = Math.min(Number(filters.limit ?? 10), 10);
-            filters.inStock = true;
-          }
-
-          // const products = await this.searchProducts(filters);
-
-          const mcpResult = await this.mcpClientService.callTool(
-              'search_products',
-              filters,
-            );
-
-            const resultText = mcpResult.content
-              .filter((item) => item.type === 'text')
-              .map((item) => item.text)
-              .join('\n');
-
-            if (mcpResult.isError) {
-              return {
-                functionResponse: {
-                  name: call.name!,
-                  response: {
-                    error: resultText || 'Product search failed.',
-                  },
-                },
-              };
-            }
-
-            let products: unknown;
-
-            try {
-              products = JSON.parse(resultText);
-            } catch {
-              products = resultText;
-            }
-
-          return {
-            functionResponse: {
-              name: call.name!,
-              response: { products },
-            },
-          };
-        }),
-      );
-
-      // 4. Send function execution results back to Gemini.
-      const modelContent = response.candidates?.[0]?.content;
-
-      if (!modelContent) {
-        throw new Error('Gemini did not return function call content.');
-      }
-
-      const finalResponse = await ai.models.generateContent({
-        model,
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: message }],
-          },
-          modelContent,
-          {
-            role: 'user',
-            parts: functionResponseParts,
-          },
-        ],
-        config: {
-          systemInstruction,
-        },
-      });
-
-      return {
-        success: true,
-        userMessage: message,
-        reply:
-          finalResponse.text?.trim() ||
-          'Sorry, I could not generate a response.',
-      };
-    } catch (error: any) {
-      console.error('AI Agent Error:', {
-        name: error?.name,
-        message: error?.message,
-        status: error?.status,
-      });
-
-      if (error instanceof ServiceUnavailableException) {
-        throw error;
-      }
-
-      throw new ServiceUnavailableException(
-        'Unable to process your request. Please try again.',
-      );
-    }
-  }
-
-  private readonly searchProductsTool: FunctionDeclaration = {
-    name: 'search_products',
+  private readonly recommendProductsTool: FunctionDeclaration = {
+    name: 'recommend_products',
     description:
-      'Search the store database for products by keyword, price range, and stock availability.',
+      'Recommend relevant products based on customer preferences, keywords, and budget.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         search: {
           type: Type.STRING,
-          description: 'Product name or description keyword.',
+          description: 'Product keyword or category.',
         },
         minPrice: {
           type: Type.NUMBER,
@@ -369,66 +51,241 @@ export class AgentService {
           type: Type.NUMBER,
           description: 'Maximum product price.',
         },
-        inStock: {
-          type: Type.BOOLEAN,
-          description: 'Whether to return only products in stock.',
-        },
-        page: {
-          type: Type.NUMBER,
-          description: 'Page number.',
-        },
-        limit: {
-          type: Type.NUMBER,
-          description: 'Number of products, maximum 50.',
-        },
       },
     },
   };
 
-  private readonly recommendProductsTool: FunctionDeclaration = {
-    name: 'recommend_products',
-    description:
-      'Find products that best match the customer preferences, budget, and requirements. Use this when the customer asks for recommendations or suggestions.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        search: {
-          type: Type.STRING,
-          description: 'Product name, brand, or type the customer wants.',
-        },
-        minPrice: {
-          type: Type.NUMBER,
-          description: 'Minimum budget.',
-        },
-        maxPrice: {
-          type: Type.NUMBER,
-          description: 'Maximum budget.',
-        },
-        inStock: {
-          type: Type.BOOLEAN,
-          description: 'Whether to recommend only available products.',
-        },
-        limit: {
-          type: Type.NUMBER,
-          description: 'Maximum number of products to consider.',
-        },
-      },
-    },
-  };
+  async chat(message: string, token: string) {
+    const apiKey = this.configService.get<string>('GEMINI_API_KEY');
 
-  private readonly getMyOrdersTool: FunctionDeclaration = {
-    name: 'get_my_orders',
-    description:
-      'Retrieve the authenticated customer’s orders. Use this tool whenever the customer asks to track an order, check order status, view recent orders, or find their latest order. Never retrieve another customer’s orders.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        orderId: {
-          type: Type.NUMBER,
-          description:
-            'Optional order ID if the customer asks about a specific order.',
+    const model =
+      this.configService.get<string>('GEMINI_MODEL') ??
+      'gemini-3.5-flash';
+
+    if (!apiKey) {
+      throw new ServiceUnavailableException(
+        'Gemini API key is not configured.',
+      );
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+
+      // Discover Product MCP tools.
+      const productTools = await this.productMcpService.listTools();
+
+      // Discover Order MCP tools using customer authentication.
+      const orderTools = await this.orderMcpService.listTools(token);
+
+      const productDeclarations: FunctionDeclaration[] =
+        productTools.tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description ?? '',
+          parametersJsonSchema: tool.inputSchema,
+        }));
+
+      const orderDeclarations: FunctionDeclaration[] =
+        orderTools.tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description ?? '',
+          parametersJsonSchema: tool.inputSchema,
+        }));
+
+      const allToolDeclarations: FunctionDeclaration[] = [
+        ...productDeclarations,
+        ...orderDeclarations,
+        this.recommendProductsTool,
+      ];
+
+      this.logger.log(
+        `Product MCP tools: ${productTools.tools
+          .map((tool) => tool.name)
+          .join(', ')}`,
+      );
+
+      this.logger.log(
+        `Order MCP tools: ${orderTools.tools
+          .map((tool) => tool.name)
+          .join(', ')}`,
+      );
+
+      const systemInstruction = `
+You are ShopMate AI, an intelligent e-commerce shopping assistant.
+
+You can help customers with product searches, recommendations,
+and order tracking.
+
+TOOL USAGE:
+
+- search_products: Search and browse available products.
+- recommend_products: Recommend products based on customer preferences and budget.
+- get_my_orders: Retrieve the authenticated customer's orders or track a specific order.
+
+RULES:
+
+- Always use tools to retrieve actual product and order information.
+- Never invent product names, prices, stock, order IDs, or statuses.
+- Order information must belong only to the authenticated customer.
+- Never expose another customer's information.
+- Do not claim an order has been modified or cancelled.
+- If no matching records are found, clearly inform the customer.
+- Give concise responses.
+`;
+
+      // First Gemini request.
+      const response = await ai.models.generateContent({
+        model,
+        contents: message,
+        config: {
+          systemInstruction,
+          tools: [
+            {
+              functionDeclarations: allToolDeclarations,
+            },
+          ],
         },
-      },
-    },
-  };
+      });
+
+      const functionCalls = response.functionCalls ?? [];
+
+      if (functionCalls.length === 0) {
+        return {
+          success: true,
+          userMessage: message,
+          reply: response.text ?? 'I could not generate a response.',
+        };
+      }
+
+      this.logger.log(
+        `Gemini requested tools: ${functionCalls
+          .map((call) => call.name)
+          .join(', ')}`,
+      );
+
+      // Execute tools through their respective Agent services.
+      const functionResponseParts = await Promise.all(
+        functionCalls.map(async (call) => {
+          const toolName = call.name;
+
+          if (!toolName) {
+            return {
+              name: 'unknown',
+              response: {
+                error: 'Tool name is missing.',
+              },
+            };
+          }
+
+          const args =
+            (call.args ?? {}) as Record<string, unknown>;
+
+          try {
+            if (
+              toolName === 'search_products' ||
+              toolName === 'recommend_products'
+            ) {
+              const result =
+                await this.productAgentService.executeTool(
+                  toolName,
+                  args,
+                );
+
+              return result.functionResponse;
+            }
+
+            if (toolName === 'get_my_orders') {
+              const result =
+                await this.orderAgentService.executeTool(
+                  toolName,
+                  args,
+                  token,
+                );
+
+              return result.functionResponse;
+            }
+
+            return {
+              name: toolName,
+              response: {
+                error: `Unsupported tool: ${toolName}`,
+              },
+            };
+          } catch (error) {
+            this.logger.error(
+              `Tool execution failed: ${toolName}`,
+              error instanceof Error ? error.stack : String(error),
+            );
+
+            return {
+              name: toolName,
+              response: {
+                error: 'Unable to execute the requested tool.',
+              },
+            };
+          }
+        }),
+      );
+
+      // Explicitly type the conversation to avoid Part[] inference.
+      const modelContent = response.candidates?.[0]?.content;
+
+      if (!modelContent) {
+        throw new ServiceUnavailableException(
+          'Gemini did not return a valid function-call response.',
+        );
+      }
+
+      const conversation: Content[] = [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: message,
+            },
+          ],
+        },
+        modelContent,
+        {
+          role: 'user',
+          parts: functionResponseParts.map((result) => ({
+            functionResponse: {
+              name: result.name,
+              response: result.response as Record<string, unknown>,
+            },
+          })),
+        },
+      ];
+
+
+
+      // Second Gemini request with MCP tool results.
+      const secondResponse = await ai.models.generateContent({
+        model,
+        contents: conversation,
+        config: {
+          systemInstruction,
+        },
+      });
+
+      return {
+        success: true,
+        userMessage: message,
+        reply:
+          secondResponse.text ?? 'I could not generate a response.',
+      };
+    } catch (error) {
+      this.logger.error(
+        'AI Agent execution failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+
+      throw new ServiceUnavailableException(
+        'AI Agent is currently unavailable.',
+      );
+    }
+  }
 }
