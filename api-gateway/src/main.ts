@@ -39,13 +39,14 @@ async function bootstrap() {
         target: route.target,
         changeOrigin: true,
         pathRewrite: (path) => {
-          console.log(route.target)
-          console.log(route.path)
+          console.log("route.target", route.target);
+          console.log("route.path", route.path);
+          console.log("path", path);
           if (route.path === '/ai') {
             return `/api${path}`;
           }
 
-          return path;
+          return `${route.path}${path}`;
         },
       }),
     );

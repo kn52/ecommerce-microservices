@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { StockDto } from './dto/stock.dto';
+import { Prisma } from '@prisma/client';
+import { SearchProductDto } from './dto/search-product.dto';
 
 @Injectable()
 export class ProductsService {
@@ -122,5 +124,75 @@ export class ProductsService {
     }
 
     return this.findOne(id);
+  }
+
+
+  async search(dto: SearchProductDto) {
+    const page = dto.page ?? 1;
+    const limit = Math.min(dto.limit ?? 10, 50);
+
+    const where: Prisma.ProductWhereInput = {
+      ...(dto.search && {
+        OR: [
+          {
+            name: {
+              contains: dto.search,
+            },
+          },
+          {
+            description: {
+              contains: dto.search,
+            },
+          },
+        ],
+      }),
+
+      ...(dto.minPrice !== undefined || dto.maxPrice !== undefined
+        ? {
+            price: {
+              ...(dto.minPrice !== undefined && {
+                gte: dto.minPrice,
+              }),
+              ...(dto.maxPrice !== undefined && {
+                lte: dto.maxPrice,
+              }),
+            },
+          }
+        : {}),
+
+      ...(dto.inStock === true && {
+        stock: {
+          gt: 0,
+        },
+      }),
+
+      ...(dto.inStock === false && {
+        stock: 0,
+      }),
+    };
+
+    const [products, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        orderBy: {
+          price: 'asc',
+        },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+
+      this.prisma.product.count({ where }),
+    ]);
+
+    return {
+      success: true,
+      data: products,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 }

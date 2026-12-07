@@ -1,13 +1,14 @@
 
 Agentic AI
 ++++++++++
-Create AI chat interface in React.
-Create AI Agent microservice in NestJS.
-Integrate an LLM.
-Give the agent product-search tools.
-Add product recommendation capability.
-Add order-tracking tools.
-Add secure order-action tools with user confirmation.
+1. Create AI chat interface in React.
+2. Create AI Agent microservice in NestJS.
+3. Integrate an LLM.
+4. Give the agent product-search tools.
+5. Add product recommendation capability.
+6. Add order-tracking tools.
+7. Add secure order-action tools with user confirmation.
+8. Testing and hardening
 
 React + TypeScript Frontend
           |
