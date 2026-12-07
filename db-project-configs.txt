@@ -1,0 +1,139 @@
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Prisma db tables for migration
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+
+//user-service
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+//product-service
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(150)
+  description String?  @db.Text
+  price       Decimal  @db.Decimal(10, 2)
+  stock       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+
+//order-service
+model Order {
+  id          Int         @id @default(autoincrement())
+  userId      Int
+  productId   Int
+  productName String      @db.VarChar(150)
+  quantity    Int
+  unitPrice   Decimal     @db.Decimal(10, 2)
+  totalAmount Decimal     @db.Decimal(12, 2)
+  status      OrderStatus @default(PENDING)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+
+
+//payment-service
+model Payment {
+  id              Int           @id @default(autoincrement())
+  orderId         Int
+  userId          Int
+  amount          Decimal       @db.Decimal(12, 2)
+  status          PaymentStatus @default(PENDING)
+  transactionId   String?       @unique
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Database queries before executing migration
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+CREATE DATABASE ecommerce_users;
+CREATE DATABASE ecommerce_products;
+CREATE DATABASE ecommerce_payments;
+CREATE DATABASE ecommerce_orders;
+
+select * from ecommerce_users.order;
+select * from ecommerce_products.payment;
+select * from ecommerce_payments.payment;
+select * from ecommerce_orders.order;
+
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Steps of migration
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+npm install prisma@6 @prisma/client@6
+npm install class-validator class-transformer
+npm install @nestjs/axios axios
+
+npm install class-validator class-transformer
+npm install @nestjs/mapped-types
+
+npx prisma init
+
+schema change (add schema in prisma/schema.prisma)
+npx prisma migrate dev --name create-product-table
+npx prisma generate
+
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Steps to generate modules, controllers, services
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+nest generate module products
+nest generate controller products
+nest generate service products
+
+nest generate module prisma
+nest generate service prisma
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Remove sub project .git files
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Remove-Item -Recurse -Force product-service\.git
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Run projects
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+npm run start:dev (user-service, product-service, order-service, payment-service, notification-service, ai-agent-service, api-gateway)
+npm run dev (ecommerce-frontend, product-mcp-service, order-mcp-service) 
+
+
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Install servers
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+RabbitMQ
+

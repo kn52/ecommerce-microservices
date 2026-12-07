@@ -28,3 +28,12 @@ React + TypeScript Frontend
       RabbitMQ
           |
     Notification Service
+	
+	
+	Our next implementation sequence
+1. Create a dedicated MCP Server in NestJS.
+2. Implement MCP product-search tool.
+3. Connect AI Agent to MCP Server using an MCP Client.
+4. Move product recommendations to MCP.
+5. Implement secure order-tracking tools through MCP.
+6. Add user confirmation for order actions.

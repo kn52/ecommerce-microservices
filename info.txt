@@ -1,0 +1,11 @@
+I can provide a draw.io-compatible XML file that you can import and edit, with:
+- React Frontend
+- API Gateway
+- AI Agent Service
+- Gemini
+- Product Agent and Order Agent
+- Product MCP and Order MCP Servers
+- User, Product, Order and Payment Services
+- MySQL databases
+- RabbitMQ and Notification Service
+- Arrows showing request and response flows
